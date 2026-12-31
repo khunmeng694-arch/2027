@@ -1,0 +1,567 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Phnom Penh Countdown to 2027</title>
+<meta name="claude:search" content="A New Year countdown to 2027 over a painted night view of the Phnom Penh riverfront and Royal Palace. Visitors launch fireworks that spell a Khmer New Year greeting, hear them boom, and send a wish.">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Moul&family=Poppins:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--gold:#ffd58a;--cream:#fff3dc;--night:#0a0f2e}
+*{margin:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:linear-gradient(#050820 0%,#1b1d55 40%,#8a3f6b 66%,#f0904f 82%,#2a1430 82.2%,#0a0716);color:var(--cream);font-family:Poppins,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+header,footer{position:fixed;left:0;right:0;text-align:center;pointer-events:none;padding:12px;text-shadow:0 2px 10px #000}
+header{top:env(safe-area-inset-top,0px)}
+footer{bottom:env(safe-area-inset-bottom,0px)}
+h1{font:800 clamp(1.3rem,5vw,2.4rem) Cinzel,serif;color:var(--gold);text-shadow:0 1px #c89342,0 2px #a8742c,0 3px #86581c,0 4px #643f10,0 8px 14px #000}
+#clock{display:flex;justify-content:center;gap:clamp(12px,4vw,36px);margin:4px 0}
+#clock b{display:block;font:600 clamp(2rem,9vw,4rem) Cinzel,serif;text-shadow:0 1px #d99a45,0 2px #b0752a,0 3px #875518,0 4px #5e390c,0 0 22px #ffab40;font-variant-numeric:tabular-nums}
+#clock span{font-size:.75rem}
+#wish{font-size:.9rem;min-height:2.8em;transition:opacity .6s}
+.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;pointer-events:auto}
+button,input{font:600 .85rem Poppins,sans-serif;border-radius:99px;padding:10px 16px;border:1px solid var(--gold);background:#0a0f2ecc;color:var(--cream)}
+button{cursor:pointer}
+button.main{background:var(--gold);color:var(--night)}
+input{width:150px}
+#card{position:fixed;left:50%;top:45%;transform:translate(-50%,-50%);width:min(90%,420px);padding:24px;text-align:center;background:#0a0f2ef2;border:2px solid var(--gold);border-radius:16px}
+#card[hidden]{display:none}
+#card h2{font:800 1.6rem Cinzel,serif;color:var(--gold);margin-bottom:8px}
+#card p{margin-bottom:14px}
+#sky{position:fixed;left:8px;right:8px;top:36%;text-align:center;font:800 clamp(1.4rem,6vw,2.6rem) Cinzel,serif;text-shadow:0 0 20px #ff8a3d;pointer-events:none;overflow-wrap:anywhere;opacity:0;transition:opacity 1s}
+#run{overflow:hidden;white-space:nowrap;font:800 1.2rem Cinzel,serif;color:var(--gold);margin-bottom:8px}
+#run span{display:inline-block;padding-left:100%;animation:run 16s linear infinite}
+@keyframes run{to{transform:translateX(-100%)}}
+#bg{position:fixed;max-width:none}
+#sky{top:27%}
+#stage{position:fixed;inset:0;overflow:visible;transform-origin:0 0;isolation:isolate}
+#bg{filter:brightness(.92)}
+#view,#bloom{mix-blend-mode:screen}
+#bloom{pointer-events:none;filter:blur(12px) brightness(1.8)}
+</style>
+</head>
+<body>
+<div id="stage">
+<canvas id="bg"></canvas>
+<canvas id="view"></canvas>
+<canvas id="bloom"></canvas>
+</div>
+<header>
+<h1 id="title">Countdown to 2027</h1>
+<div id="clock"></div>
+<p id="wish"></p>
+</header>
+<div id="sky"></div>
+<footer>
+<div id="run"><span>Waiting Countdown New Year 2027 ✨ Waiting Countdown New Year 2027 ✨</span></div>
+<div class="row">
+<button class="main" id="fire">🎆 Launch Fireworks</button>
+<input id="name" maxlength="30" placeholder="Your name" aria-label="Your name">
+<button id="send">Send a Wish</button>
+<button id="sound">🔊 Sound on</button>
+<button id="follow">🎥 Follow cam on</button>
+<button id="preview">Preview midnight</button>
+</div>
+</footer>
+<div id="card" hidden>
+<h2>Happy New Year 2027!</h2>
+<p>Wishing you and your loved ones health, happiness, and prosperity.</p>
+<button id="close">Close</button>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),R=(a,b)=>a+Math.random()*(b-a);
+const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+let hero=null,hold=null,holdT=0,cooldown=0,follow=true,zoom=1,panX=0,panY=0,glows=[],rockets=[],parts=[],timers=[],audio,soundOn=true,done=false;
+
+const ren=new THREE.WebGLRenderer({canvas:$('view'),antialias:true});
+ren.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene();scene.fog=new THREE.FogExp2(0x141a33,.0022);
+const cam=new THREE.PerspectiveCamera(50,1,1,900);
+scene.add(new THREE.HemisphereLight(0x8899ff,0x442211,.8));
+const flash=new THREE.PointLight(0xffffff,0,220);scene.add(flash);
+const mat=c=>new THREE.MeshLambertMaterial({color:c}),lit=c=>new THREE.MeshBasicMaterial({color:c});
+function add(g,m,x,y,z){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);scene.add(o);return o}
+const box=(w,h,d,x,y,z,m)=>add(new THREE.BoxGeometry(w,h,d),m,x,y+h/2,z);
+
+const glowC=document.createElement('canvas');glowC.width=glowC.height=64;
+const gx=glowC.getContext('2d'),gg=gx.createRadialGradient(32,32,0,32,32,32);
+gg.addColorStop(0,'rgba(255,255,255,1)');gg.addColorStop(.25,'rgba(255,255,255,.45)');gg.addColorStop(1,'rgba(255,255,255,0)');gx.fillStyle=gg;gx.fillRect(0,0,64,64);
+const glowT=new THREE.CanvasTexture(glowC),smoke=[];
+function puff(p){
+  const q=new THREE.Sprite(new THREE.SpriteMaterial({map:glowT,color:0x777788,opacity:.14,transparent:true,depthWrite:false}));
+  q.position.copy(p);q.scale.set(14,14,1);scene.add(q);smoke.push({q,a:0});
+  if(smoke.length>30){const o=smoke.shift();scene.remove(o.q);o.q.material.dispose()}
+}
+
+/* glowing particles with streaks */
+const MAX=innerWidth<700?3500:7000;
+const dotC=document.createElement('canvas');dotC.width=dotC.height=32;
+const dg=dotC.getContext('2d'),gr=dg.createRadialGradient(16,16,0,16,16,16);
+gr.addColorStop(0,'#fff');gr.addColorStop(.3,'rgba(255,255,255,.8)');gr.addColorStop(1,'transparent');dg.fillStyle=gr;dg.fillRect(0,0,32,32);
+function buf(n){const g=new THREE.BufferGeometry();['position','color'].forEach(k=>g.setAttribute(k,new THREE.BufferAttribute(new Float32Array(n*3),3)));return g}
+const pg=buf(MAX),lg=buf(MAX*2),opt={vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,fog:false};
+const dots=new THREE.Points(pg,new THREE.PointsMaterial({...opt,size:3,map:new THREE.CanvasTexture(dotC)}));
+const lines=new THREE.LineSegments(lg,new THREE.LineBasicMaterial(opt));
+dots.frustumCulled=lines.frustumCulled=false;scene.add(dots,lines);
+[[pg,dots,THREE.Points],[lg,lines,THREE.LineSegments]].forEach(([g,o,T])=>{const m=o.material.clone();m.opacity=.3;const q=new T(g,m);q.scale.y=-1;q.frustumCulled=false;scene.add(q)});
+function spark(p,v,c,life,g){if(parts.length<MAX)parts.push({p:p.clone(),v,c,life,max:life,g})}
+
+let audioCtx = null;
+let noiseBuffer = null;
+let brownNoiseBuffer = null;
+let masterBus = null;
+let reverbNode = null;
+let ambienceGain = null;
+
+
+function makeSoftClipCurve(amount = 2.4) {
+  const n = 2048;
+  const curve = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = (i * 2) / n - 1;
+    curve[i] = Math.tanh(x * amount);
+  }
+  return curve;
+}
+
+function createRiverfrontReverb(ctx, duration = 2.2) {
+  const rate = ctx.sampleRate;
+  const len = Math.floor(rate * duration);
+  const impulse = ctx.createBuffer(2, len, rate);
+  for (let ch = 0; ch < 2; ch++) {
+    const data = impulse.getChannelData(ch);
+    let lp = 0;
+    for (let i = 0; i < len; i++) {
+      const t = i / len;
+      // Open-air riverfront decay with slight early reflection off Phnom Penh buildings
+      const env = Math.pow(1 - t, 2.35) * (0.85 + 0.15 * Math.sin(i * 0.002));
+      const white = Math.random() * 2 - 1;
+      lp = lp * 0.72 + white * 0.28; // Warm low-passed distance echo
+      data[i] = lp * env;
+    }
+  }
+  const conv = ctx.createConvolver();
+  conv.buffer = impulse;
+  return conv;
+}
+
+function initAudio() {
+  if (audioCtx) { audioCtx.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  audioCtx = new AC();
+
+  // Pre-generate 2.5s white noise & brown noise buffers
+  const len = Math.floor(audioCtx.sampleRate * 2.5);
+  noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+  brownNoiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+  const wData = noiseBuffer.getChannelData(0);
+  const bData = brownNoiseBuffer.getChannelData(0);
+  let lastOut = 0;
+  for (let i = 0; i < len; i++) {
+    const w = Math.random() * 2 - 1;
+    wData[i] = w;
+    lastOut = (lastOut + 0.04 * w) / 1.04;
+    bData[i] = Math.max(-1, Math.min(1, lastOut * 3.8));
+  }
+
+  // Master Chain: Input -> DynamicsCompressor -> Soft-Clip WaveShaper -> Destination
+  const compressor = audioCtx.createDynamicsCompressor();
+  compressor.threshold.value = -10;
+  compressor.knee.value = 14;
+  compressor.ratio.value = 5;
+  compressor.attack.value = 0.002;
+  compressor.release.value = 0.18;
+
+  const shaper = audioCtx.createWaveShaper();
+  shaper.curve = makeSoftClipCurve(1.8);
+  shaper.oversample = '2x';
+
+  masterBus = audioCtx.createGain();
+  masterBus.gain.value = 0.95;
+
+  reverbNode = createRiverfrontReverb(audioCtx, 2.2);
+  const reverbGain = audioCtx.createGain();
+  reverbGain.gain.value = 0.42;
+
+  masterBus.connect(compressor);
+  masterBus.connect(reverbNode);
+  reverbNode.connect(reverbGain);
+  reverbGain.connect(compressor);
+
+  compressor.connect(shaper);
+  shaper.connect(audioCtx.destination);
+
+  // Subtle quiet riverfront night ambience (gentle distant Mekong air)
+  const ambSrc = audioCtx.createBufferSource();
+  ambSrc.buffer = brownNoiseBuffer;
+  ambSrc.loop = true;
+  const ambFilt = audioCtx.createBiquadFilter();
+  ambFilt.type = 'lowpass';
+  ambFilt.frequency.value = 220;
+  ambienceGain = audioCtx.createGain();
+  ambienceGain.gain.value = 0.0;
+  ambSrc.connect(ambFilt).connect(ambienceGain).connect(audioCtx.destination);
+  ambSrc.start();
+}
+
+function playMortarLaunchSound() {
+  if (!soundOn || !audioCtx || !masterBus) return;
+  try {
+    const now = audioCtx.currentTime;
+
+    // 1. Hollow deep mortar tube "THOOMP" (150Hz -> 42Hz)
+    const osc = audioCtx.createOscillator();
+    const og = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(R(140, 165), now);
+    osc.frequency.exponentialRampToValueAtTime(42, now + 0.16);
+    og.gain.setValueAtTime(0.001, now);
+    og.gain.linearRampToValueAtTime(0.28, now + 0.008);
+    og.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    osc.connect(og).connect(masterBus);
+    osc.start(now);
+    osc.stop(now + 0.24);
+
+    // 2. Short bandpass air burst + subtle rising fizz
+    const air = audioCtx.createBufferSource();
+    air.buffer = noiseBuffer;
+    const bp = audioCtx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(480, now);
+    bp.frequency.exponentialRampToValueAtTime(1600, now + 0.45);
+    bp.Q.value = 1.4;
+    const ag = audioCtx.createGain();
+    ag.gain.setValueAtTime(0.11, now);
+    ag.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+    air.connect(bp).connect(ag).connect(masterBus);
+    air.start(now);
+    air.stop(now + 0.52);
+  } catch (_) {}
+}
+
+function playRealLifeExplosion(worldPos, shellType) {
+  if (!soundOn || !audioCtx || !masterBus) return;
+  try {
+    // Realistic speed-of-sound delay across the river (~90-180ms)
+    const dist = cam.position.distanceTo(worldPos);
+    const delaySec = THREE.MathUtils.clamp(dist / 950, 0.09, 0.18);
+    const t0 = audioCtx.currentTime + delaySec;
+
+    // 1. SUB-BASS SHOCKWAVE PUNCH (sine + triangle 115Hz -> 32Hz over 0.38s + +8dB low-shelf at 60Hz)
+    const subEQ = audioCtx.createBiquadFilter();
+    subEQ.type = 'lowshelf';
+    subEQ.frequency.value = 60;
+    subEQ.gain.value = 8.0;
+
+    const subGain = audioCtx.createGain();
+    subGain.gain.setValueAtTime(0.001, t0);
+    subGain.gain.linearRampToValueAtTime(0.75, t0 + 0.002); // Ultra-fast 2ms chest-thumping attack
+    subGain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.42);
+
+    const oscSine = audioCtx.createOscillator();
+    oscSine.type = 'sine';
+    oscSine.frequency.setValueAtTime(R(108, 122), t0);
+    oscSine.frequency.exponentialRampToValueAtTime(32, t0 + 0.38);
+
+    const oscTri = audioCtx.createOscillator();
+    oscTri.type = 'triangle';
+    oscTri.frequency.setValueAtTime(R(112, 126), t0);
+    oscTri.frequency.exponentialRampToValueAtTime(34, t0 + 0.34);
+
+    oscSine.connect(subEQ);
+    oscTri.connect(subEQ);
+    subEQ.connect(subGain).connect(masterBus);
+    oscSine.start(t0);
+    oscTri.start(t0);
+    oscSine.stop(t0 + 0.44);
+    oscTri.stop(t0 + 0.44);
+
+    // 2. SHARP SUPERSONIC CRACK (20-35ms white noise transient through resonant bandpass 1.2kHz-3.8kHz)
+    const crack = audioCtx.createBufferSource();
+    crack.buffer = noiseBuffer;
+    const crackFilt = audioCtx.createBiquadFilter();
+    crackFilt.type = 'bandpass';
+    crackFilt.frequency.value = R(1400, 3400);
+    crackFilt.Q.value = 1.6;
+    const crackGain = audioCtx.createGain();
+    crackGain.gain.setValueAtTime(0.001, t0);
+    crackGain.gain.linearRampToValueAtTime(0.85, t0 + 0.002);
+    crackGain.gain.exponentialRampToValueAtTime(0.001, t0 + R(0.025, 0.04));
+    crack.connect(crackFilt).connect(crackGain).connect(masterBus);
+    crack.start(t0);
+    crack.stop(t0 + 0.05);
+
+    // 3. ROLLING THUNDER TAIL (brown noise with sweeping lowpass 1500Hz -> 160Hz over 1.8s)
+    const thunder = audioCtx.createBufferSource();
+    thunder.buffer = brownNoiseBuffer;
+    const thFilt = audioCtx.createBiquadFilter();
+    thFilt.type = 'lowpass';
+    thFilt.frequency.setValueAtTime(1500, t0);
+    thFilt.frequency.exponentialRampToValueAtTime(160, t0 + 1.8);
+    const thGain = audioCtx.createGain();
+    thGain.gain.setValueAtTime(0.001, t0);
+    thGain.gain.linearRampToValueAtTime(0.58, t0 + 0.015);
+    thGain.gain.exponentialRampToValueAtTime(0.001, t0 + 1.9);
+    thunder.connect(thFilt).connect(thGain).connect(masterBus);
+    thunder.start(t0);
+    thunder.stop(t0 + 1.95);
+
+    // 4. REALISTIC SIZZLE & CRACKLE (15-35 micro-bursts for crackle/willow/chrysanthemum)
+    if (shellType === 'crackle' || shellType === 'willow' || shellType === 'chrysanthemum') {
+      const popCount = shellType === 'crackle' ? Math.floor(R(24, 35)) : Math.floor(R(15, 22));
+      for (let i = 0; i < popCount; i++) {
+        const pt = t0 + R(0.35, 1.4);
+        const pop = audioCtx.createBufferSource();
+        pop.buffer = noiseBuffer;
+        const hp = audioCtx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = R(2500, 7000);
+        const pg = audioCtx.createGain();
+        pg.gain.setValueAtTime(R(0.08, 0.20), pt);
+        pg.gain.exponentialRampToValueAtTime(0.001, pt + R(0.004, 0.008));
+        pop.connect(hp).connect(pg).connect(masterBus);
+        pop.start(pt);
+        pop.stop(pt + 0.012);
+      }
+    }
+  } catch (_) {}
+}
+
+function thump(){playMortarLaunchSound()}
+function boom(p){playRealLifeExplosion(p,Math.random()<.5?'crackle':'peony')}
+function ambience(){if(ambienceGain)ambienceGain.gain.setTargetAtTime(soundOn?.035:0,audioCtx.currentTime,.3)}
+function launch(x=R(-70,70)*spread,y=R(52,92),z=-150){
+  thump();
+  const r={p:V(x,1,z),top:y,c:new THREE.Color().setHSL(Math.random(),1,.6)};
+  rockets.push(r);
+  if(follow&&!hero&&performance.now()>cooldown){hero=r;hold=null}
+  
+}
+function explode(r){
+  const type=r.hello?0:Math.floor(R(0,4)),n=MAX>5000?360:220,sp=R(34,48);
+  const alt=new THREE.Color().setHSL(Math.random(),1,.6),gold=new THREE.Color(1,.68,.25),white=new THREE.Color(1,.97,.9);
+  for(let i=0;i<n;i++){
+    const a=R(0,6.283),u=type===2?0:R(-1,1),q=Math.sqrt(1-u*u),inner=type===3&&i%3===0;
+    const v=V(q*Math.cos(a),type===2?Math.sin(a)*.6:u,q*Math.sin(a)).multiplyScalar(sp*(inner?.5:R(.88,1.04)));
+    if(type===1)spark(r.p,v.multiplyScalar(.75),gold,R(2.6,3.8),12);
+    else spark(r.p,v,inner?alt:r.c,R(1.5,2.6),8);
+  }
+  for(let i=0;i<60;i++)spark(r.p,V(R(-1,1),R(-1,1),R(-1,1)).multiplyScalar(sp*.3),white,R(.25,.7),3);
+  flash.position.copy(r.p);flash.color.copy(r.c);flash.intensity=3.5;boom(r.p);puff(r.p);
+  const g=new THREE.Sprite(new THREE.SpriteMaterial({map:glowT,color:r.c,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,fog:false}));
+  g.position.copy(r.p);g.scale.set(70,70,1);scene.add(g);glows.push(g);
+  if(r===hero){hero=null;cooldown=performance.now()+6000;if(!r.hello){hold=r.p.clone();holdT=performance.now()}}
+  if(r.hello)writeHello(r.p);
+}
+function volley(total,each,gap){
+  greet();total-=1;
+  for(let w=0,left=total;left>0;w++,left-=each){const n=Math.min(each,left);timers.push(setTimeout(()=>{for(let i=0;i<n;i++)launch((-65+130*(i+R(.2,.8))/n)*spread)},w*gap+3800))}
+}
+
+/* painted riverfront, laid out like the reference photo (1920 x 940 units, drawn at 2x) */
+(function(){
+const c=$('bg');c.width=3840;c.height=1880;const g=c.getContext('2d');g.scale(2,2);
+let seed=7;const r=(a,b)=>a+(seed=seed*16807%2147483647)/2147483647*(b-a);
+const fill=(col,x,y,w,h)=>{g.fillStyle=col;g.fillRect(x,y,w,h)};
+const poly=(col,pts)=>{g.fillStyle=col;g.beginPath();pts.forEach((q,i)=>i?g.lineTo(...q):g.moveTo(...q));g.fill()};
+function glow(x,y,rad,col,a=1){const q=g.createRadialGradient(x,y,0,x,y,rad);q.addColorStop(0,col);q.addColorStop(1,'transparent');g.globalAlpha=a;fill(q,x-rad,y-rad,rad*2,rad*2);g.globalAlpha=1}
+const sky=g.createLinearGradient(0,0,0,650);[[0,'#070c24'],[.55,'#0e1746'],[1,'#1a2660']].forEach(a=>sky.addColorStop(...a));fill(sky,0,0,1920,650);
+for(let i=0;i<45;i++)glow(r(0,900),r(230,430),r(40,130),'#2a3566',.16);
+for(let i=0;i<160;i++)fill('rgba(200,215,255,.45)',r(0,1920),r(0,370),1.2,1.2);
+/* towers: x, top, width, wall colour, window colour, share lit */
+[[172,408,60,'#1c2a55','#cfe4ff',.5],[190,495,98,'#222f5c','#fff2cc',.5],[322,478,60,'#14265a','#6fa8ff',.15],[452,438,90,'#111a38','#9fc4ff',.12],[540,462,70,'#232b4c','#ffe9b8',.6],[596,460,46,'#1a2140','#ffd9a0',.3],[762,424,88,'#1d2644','#ffe2ac',.25],[804,450,50,'#2b3658','#cfe0ff',.3],[953,388,76,'#141d3d','#8fb0e0',.05],[1040,421,98,'#2e4a8c','#a9c8ff',.35],[1128,465,58,'#202a4c','#ffe0a0',.4],[1244,424,130,'#3a4266','#fff0d0',.4],[1392,455,77,'#59678f','#ffffff',.35],[1662,262,142,'#161f42','#8aa4d8',.03],[1705,400,98,'#41538a','#dbe8ff',.12],[1812,484,100,'#252c4a','#ffedc0',.5]].forEach(([x,y,w,wall,win,p])=>{
+  fill(wall,x,y,w,620-y);fill('rgba(255,255,255,.12)',x,y,2,620-y);
+  for(let j=y+7;j<590;j+=9)for(let i=x+5;i<x+w-6;i+=8)if(r(0,1)<p)fill(win,i,j,4,3);
+});
+[[1262,425],[1300,412],[1345,424],[1420,453],[1440,453]].forEach(([x,y])=>{fill('#ff3b3b',x,y,14,3);glow(x+7,y,14,'#ff3b3b',.7)});
+fill('#cfe4ff',1756,336,3,52);fill('#161f42',1696,255,74,10);
+/* scaffolded tower */
+g.strokeStyle='#b0813f';g.lineWidth=1.2;
+[[884,388,34,100],[866,482,70,60]].forEach(([x,y,w,h])=>{for(let i=0;i<=w;i+=8){g.beginPath();g.moveTo(x+i,y);g.lineTo(x+i,y+h);g.stroke()}for(let j=0;j<=h;j+=8){g.beginPath();g.moveTo(x,y+j);g.lineTo(x+w,y+j);g.stroke()}});
+poly('#a87a35',[[880,540],[893,470],[901,420],[910,470],[924,540]]);
+/* tower block with gold bands */
+fill('#1d1c30',1556,402,150,238);
+for(let y=404;y<590;y+=26){glow(1630,y,90,'#ffb850',.12);fill('#ffd27a',1556,y,150,4);for(let x=1562;x<1700;x+=12)if(r(0,1)<.45)fill('#e8a850',x,y+9,8,12)}
+fill('#ffe3a8',1558,598,100,40);
+fill('#201a2c',1228,474,130,160);fill('#6a1f2a',1232,478,124,14);fill('#4a4250',1236,518,88,120);fill('#d8d4cc',1262,540,48,38);
+fill('#242238',1360,522,190,116);for(let y=545;y<630;y+=22)for(let x=1372;x<1545;x+=17)fill(r(0,1)<.4?'#c9a070':'#3a3854',x,y,9,11);
+/* trees */
+const tree=(x,y,rad)=>{for(let i=0;i<60;i++){const a=r(0,6.3),d=Math.sqrt(r(0,1))*rad;g.fillStyle=r(0,1)<.2?'#25321f':'#101a17';g.beginPath();g.arc(x+Math.cos(a)*d*1.4,y+Math.sin(a)*d*.8,r(6,13),0,6.3);g.fill()}};
+[[30,530,55],[30,585,40],[130,590,35],[230,585,30],[320,590,28],[420,585,32],[650,545,45],[725,520,55],[770,570,40],[1060,530,45],[1130,525,48],[1180,565,45],[1840,585,38],[1900,575,40]].forEach(t=>tree(...t));
+fill('#14151f',0,600,1920,45);
+/* Royal Palace */
+function roof(x,y,w,h){
+  poly('#f0a418',[[x-w/2,y],[x-w*.3,y-h],[x+w*.3,y-h],[x+w/2,y]]);
+  g.strokeStyle='#ffe08a';g.lineWidth=2.5;g.beginPath();g.moveTo(x-w/2-9,y-12);g.quadraticCurveTo(x-w/2,y+2,x-w/2+8,y);g.lineTo(x+w/2-8,y);g.quadraticCurveTo(x+w/2,y+2,x+w/2+9,y-12);g.stroke();
+  g.beginPath();g.moveTo(x-w*.3,y-h-9);g.lineTo(x-w*.3,y-h);g.lineTo(x+w*.3,y-h);g.lineTo(x+w*.3,y-h-9);g.stroke();
+}
+function hall(x,w,base,top){
+  glow(x,base-30,w*.75,'#ff9a10',.35);fill('#c97e14',x-w/2,top,w,base-top);
+  for(let i=x-w/2+7;i<x+w/2-6;i+=15){fill('#ffd36a',i,top+4,4,base-top-4);fill('#7a430c',i+7,top+14,5,base-top-24)}
+}
+function spire(x,base,h){for(let i=0;i<7;i++){const w=34-i*4.6,y=base-i*h*.09;poly(i%2?'#ffd257':'#f0a418',[[x-w/2,y],[x,y-h*.17],[x+w/2,y]])}poly('#ffe6a0',[[x-3,base-h*.65],[x,base-h],[x+3,base-h*.65]])}
+hall(545,140,642,590);roof(545,592,160,38);roof(545,566,90,24);
+poly('#b87a18',[[598,590],[627,545],[656,590]]);poly('#b87a18',[[640,590],[665,555],[690,590]]);
+hall(960,270,640,585);hall(1090,60,640,590);
+roof(960,588,320,30);roof(842,562,86,30);roof(1080,585,75,24);roof(958,560,200,32);roof(885,540,60,26);roof(1030,540,64,28);roof(960,530,100,28);
+poly('#ffcf55',[[925,558],[958,515],[992,558]]);poly('#a35f10',[[938,554],[958,528],[979,554]]);
+spire(971,506,88);
+hall(180,44,575,552);roof(180,553,70,16);roof(180,538,46,14);spire(181,526,38);
+glow(845,615,55,'#fff6d0');poly('#fff3c4',[[810,645],[832,610],[845,578],[858,610],[882,645]]);
+hall(160,44,648,620);roof(160,620,56,16);
+/* palms */
+[[475,548],[540,562],[655,556],[708,536],[830,536],[984,554],[1232,525],[1372,552],[1458,548],[1545,545],[1635,550],[1728,538]].forEach(([x,y])=>{
+  g.strokeStyle='#0a0f10';g.lineWidth=4;g.beginPath();g.moveTo(x,642);g.lineTo(x+2,y);g.stroke();g.lineWidth=3;
+  for(let i=0;i<13;i++){const a=i/13*6.3,l=r(22,34);g.beginPath();g.moveTo(x+2,y);g.quadraticCurveTo(x+Math.cos(a)*l*.7,y+Math.sin(a)*l*.6-10,x+Math.cos(a)*l,y+Math.sin(a)*l*.6+9);g.stroke()}
+});
+/* bank, street lamps, traffic, water */
+fill('#090a10',0,642,1920,32);
+const water=g.createLinearGradient(0,674,0,940);water.addColorStop(0,'#101a3a');water.addColorStop(1,'#04060f');fill(water,0,674,1920,266);
+const lamps=[];for(let x=70;x<1210;x+=r(13,27))lamps.push([x,r(603,630),'#ffc766']);
+for(let x=1240;x<1910;x+=r(45,80))lamps.push([x,r(605,628),r(0,1)<.7?'#ffc766':'#cfe4ff']);
+lamps.push([1337,565,'#ffb84a'],[1075,568,'#ffd98a'],[1750,628,'#eaf4ff'],[1135,626,'#dfefff'],[992,605,'#fff2cc']);
+lamps.forEach(([x,y,col])=>{fill('rgba(30,30,40,.9)',x-.8,y,1.6,644-y);glow(x,y,15,col,.85);g.fillStyle='#fffbe8';g.beginPath();g.arc(x,y,2.6,0,6.3);g.fill();
+  for(let j=680;j<890;j+=r(4,8)){g.globalAlpha=.5*(1-(j-680)/210);fill(col,x-r(1,6)+r(-3,3),j,r(3,11),1.6)}g.globalAlpha=1});
+for(let x=60;x<1920;x+=r(8,22))fill(r(0,1)<.5?'#ff4858':'#e8f0ff',x,r(645,649),r(5,16),2);
+[[960,'#ffab28'],[1630,'#ffc060'],[1760,'#6f9cff'],[200,'#8fb8ff']].forEach(([x,col])=>{for(let j=678;j<900;j+=5){g.globalAlpha=.3*(1-(j-678)/230);fill(col,x+r(-28,8),j,r(15,55),2)}g.globalAlpha=1});
+for(let x=0;x<1920;x+=7)poly('#030508',[[x,940],[x+r(-8,8),940-r(8,x<200||x>600&&x<1500?55:25)],[x+9,940]]);
+})();
+
+/* camera fixed to the painting */
+const Z=-150;
+let spread=1;
+function size(){
+  const W=innerWidth,H=innerHeight,k=Math.max(W/1920,H/940),top=(H-940*k)/2,img=$('bg').style;
+  img.width=1920*k+'px';img.height=940*k+'px';img.left=(W-1920*k)/2+'px';img.top=top+'px';
+  ren.setSize(W,H,false);cam.aspect=W/H;cam.fov=cam.aspect<1?70:50;
+  cam.position.set(0,8,22);cam.rotation.set(0,0,0);
+  const f=H/2/Math.tan(cam.fov*Math.PI/360),shore=top+655*k;
+  cam.setViewOffset(W,H,0,H/2+f*8/(22-Z)-shore,W,H);
+  cam.updateMatrixWorld();
+  spread=Math.min(1,cam.aspect*1.2);
+}
+addEventListener('resize',size);size();
+function toWorld(x,y){
+  const d=V(x/innerWidth*2-1,1-y/innerHeight*2,.5).unproject(cam).sub(cam.position);
+  return cam.position.clone().addScaledVector(d,(Z-cam.position.z)/d.z);
+}
+$('view').onpointerup=e=>{const q=toWorld(e.offsetX,e.offsetY);launch(q.x,Math.max(20,q.y))};
+
+/* follow camera: zooms the photo and fireworks together so they stay aligned */
+function chase(dt){
+  const W=innerWidth,H=innerHeight,f=hero?hero.p:(hold&&performance.now()-holdT<2000?hold:null);
+  let z=1,x=0,y=0;
+  if(follow&&f){
+    const q=f.clone().project(cam);z=hero?1.9:1.5;
+    x=Math.min(0,Math.max(W-W*z,W/2-(q.x+1)/2*W*z));
+    y=Math.min(0,Math.max(H-H*z,H/2-(1-q.y)/2*H*z));
+  }
+  const e=1-Math.exp(-2.8*dt);zoom+=(z-zoom)*e;panX+=(x-panX)*e;panY+=(y-panY)*e;
+  $('stage').style.transform=`translate(${panX}px,${panY}px) scale(${zoom})`;
+}
+
+/* greeting written in sparks */
+const HELLO='សួស្ដីឆ្នាំថ្មី',TMAX=6000,tg=buf(TMAX);
+const textPts=new THREE.Points(tg,new THREE.PointsMaterial({...opt,size:5*Math.min(devicePixelRatio,2),sizeAttenuation:false,map:dots.material.map}));
+textPts.frustumCulled=false;scene.add(textPts);
+let letters=[],age=0,grow=.9,stay=4,counted=0;
+if(document.fonts)document.fonts.load('80px Moul',HELLO);
+function writeHello(from,text=HELLO,size_=100,dur=4){
+  grow=text===HELLO?.9:.22;stay=dur;
+  const c=document.createElement('canvas'),g=c.getContext('2d');c.width=900;c.height=240;
+  g.font=size_+'px Moul, "Khmer OS", serif';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#fff';g.fillText(text,450,120,880);
+  const d=g.getImageData(0,0,900,240).data,found=[];
+  for(let y=0;y<240;y+=3)for(let x=0;x<900;x+=3)if(d[(y*900+x)*4+3]>128)found.push([x,y]);
+  const wide=Math.min(innerWidth*.94,900),k=wide/900;
+  letters=found.slice(0,TMAX).map(([x,y])=>({from:from.clone(),to:toWorld(innerWidth/2+(x-450)*k,innerHeight*.41+(y-120)*k),fall:R(.3,1)}));
+  age=0;
+}
+function drawHello(dt){
+  age+=dt;
+  const P=tg.attributes.position.array,C=tg.attributes.color.array,e=1-Math.pow(1-Math.min(1,age/grow),3),drop=Math.max(0,age-stay);
+  const fade=Math.max(0,1-drop/(stay<1?.25:1.5));
+  if(!fade)letters=[];
+  letters.forEach((q,i)=>{
+    const tw=fade*(.9+Math.random()*.1);
+    P.set([q.from.x+(q.to.x-q.from.x)*e,q.from.y+(q.to.y-q.from.y)*e-drop*drop*9*q.fall,q.from.z+(q.to.z-q.from.z)*e],i*3);
+    C.set([tw,tw*.85,tw*.45],i*3);
+  });
+  tg.setDrawRange(0,letters.length);tg.attributes.position.needsUpdate=tg.attributes.color.needsUpdate=true;
+}
+function countBurst(n){
+  const q=toWorld(innerWidth/2,innerHeight*.41);
+  writeHello(q,String(n),210,.72);
+  const c=new THREE.Color().setHSL(n/10,1,.6);
+  for(let i=0;i<150;i++){const a=i/150*6.283;spark(q,V(Math.cos(a),Math.sin(a),R(-.3,.3)).multiplyScalar(R(52,58)),c,R(.8,1.2),6)}
+  flash.position.copy(q);flash.color.copy(c);flash.intensity=3;boom(q);
+}
+function greet(){
+  const q=toWorld(innerWidth/2,innerHeight*.41);
+  launch(q.x,q.y);rockets[rockets.length-1].hello=true;
+}
+
+let last=0;
+ren.setAnimationLoop(t=>{
+  const dt=Math.min((t-last)/1000,.04);last=t;
+  rockets=rockets.filter(r=>{
+    const vy=Math.max(14,(r.top-r.p.y)*1.4);r.p.y+=vy*dt;
+    spark(r.p,V(R(-1,1),-4,R(-1,1)),new THREE.Color(1,.75,.35),.6,0);
+    if(r.p.y<r.top-1)return true;explode(r);return false;
+  });
+  let n=0;const P=pg.attributes.position.array,C=pg.attributes.color.array,L=lg.attributes.position.array,K=lg.attributes.color.array;
+  parts=parts.filter(q=>{
+    if((q.life-=dt)<=0)return false;
+    q.v.multiplyScalar(Math.exp(-1.3*dt));q.v.y-=q.g*dt;q.p.addScaledVector(q.v,dt);
+    const age=q.life/q.max,f=Math.min(1,age*1.8)*(age<.35&&Math.random()<.35?1.8:1),i=n*3,j=n*6;n++;
+    P.set([q.p.x,q.p.y,q.p.z],i);C.set([q.c.r*f,q.c.g*f,q.c.b*f],i);
+    L.set([q.p.x,q.p.y,q.p.z,q.p.x-q.v.x*.24,q.p.y-q.v.y*.24,q.p.z-q.v.z*.24],j);K.set([q.c.r*f,q.c.g*f,q.c.b*f,0,0,0],j);
+    return true;
+  });
+  pg.setDrawRange(0,n);lg.setDrawRange(0,n*2);
+  [pg,lg].forEach(g=>{g.attributes.position.needsUpdate=g.attributes.color.needsUpdate=true});
+  flash.intensity*=.93;
+  smoke.forEach(o=>{o.a+=dt;o.q.scale.addScalar(5*dt);o.q.position.x+=2*dt;o.q.material.opacity=Math.max(0,.16*(1-o.a/6))});
+  drawHello(dt);
+  glows=glows.filter(g=>{g.material.opacity-=dt*2.2;if(g.material.opacity>0)return true;scene.remove(g);g.material.dispose();return false});
+  ren.render(scene,cam);
+  const bl=$('bloom'),bw=Math.round(innerWidth/3),bh=Math.round(innerHeight/3);
+  if(bl.width!==bw||bl.height!==bh){bl.width=bw;bl.height=bh}
+  const bx=bl.getContext('2d');bx.clearRect(0,0,bw,bh);bx.drawImage($('view'),0,0,bw,bh);
+  chase(dt);
+});
+
+/* buttons and countdown */
+addEventListener('pointerdown',()=>{if(soundOn){initAudio();ambience()}},{capture:true});
+addEventListener('keydown',()=>{if(soundOn)initAudio()});
+$('fire').onclick=()=>volley(10,2,450);
+$('follow').onclick=()=>{follow=!follow;hero=hold=null;$('follow').textContent=follow?'🎥 Follow cam on':'🎥 Follow cam off'};
+$('fire').addEventListener('click',()=>cooldown=0);
+$('sound').onclick=()=>{soundOn=!soundOn;initAudio();ambience();$('sound').textContent=soundOn?'🔊 Sound on':'🔇 Sound off'};
+let target=Date.parse('2027-01-01T00:00:00+07:00');
+$('clock').innerHTML=['Days','Hours','Minutes','Seconds'].map(x=>`<div><b>00</b><span>${x}</span></div>`).join('');
+let cardT;
+const nums=[...document.querySelectorAll('#clock b')],ticker=$('run').firstElementChild,waiting=ticker.textContent;
+function tick(){
+  const s=Math.max(0,Math.ceil((target-Date.now())/1000));
+  [s/86400,s/3600%24,s/60%60,s%60].forEach((v,i)=>nums[i].textContent=String(Math.floor(v)).padStart(2,'0'));
+  if(s>0&&s<=10&&s!==counted){counted=s;hero=hold=null;cooldown=performance.now()+13000;$('card').hidden=true;countBurst(s)}
+  if(!s&&!done){done=true;$('title').textContent=ticker.textContent='Happy New Year 2027!';$('wish').textContent='';cardT=setTimeout(()=>$('card').hidden=false,30000);volley(100,5,1200)}
+}
+setInterval(tick,200);tick();
+const wishes=["May 2027 bring you good health and happiness.","Wishing you success in everything you do.","May your family be blessed with peace and love.","Here's to new dreams and new beginnings.","May this year bring you prosperity and joy."];
+let w=0;if(!done)$('wish').textContent=wishes[0];
+setInterval(()=>{if(!done)$('wish').textContent=wishes[++w%5]},6000);
+$('close').onclick=()=>$('card').hidden=true;
+$('preview').onclick=()=>{clearTimeout(cardT);counted=0;letters=[];timers.forEach(clearTimeout);timers=[];done=false;target=Date.now()+10000;$('card').hidden=true;$('title').textContent='Countdown to 2027';ticker.textContent=waiting;tick()};
+let skyT;
+$('send').onclick=()=>{
+  const n=$('name').value.trim();
+  $('sky').textContent=n?`Happy New Year, ${n}!`:'Happy New Year!';
+  $('sky').style.opacity=1;clearTimeout(skyT);skyT=setTimeout(()=>$('sky').style.opacity=0,5000);
+  volley(4,2,400);
+};
+</script>
+</body>
+</html>
